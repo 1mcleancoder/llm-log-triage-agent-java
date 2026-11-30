@@ -11,5 +11,13 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__log-triage__search_logs"
+    ],
+    "deny": [
+      "mcp__log-triage__restart_service"
+    ]
   }
 }

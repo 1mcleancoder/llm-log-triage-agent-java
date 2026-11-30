@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "log-triage": {
+      "type": "stdio",
+      "command": ".venv/bin/python",
+      "args": [
+        "mcp_server/log_triage_mcp.py"
+      ],
+      "env": {}
+    }
+  }
+}

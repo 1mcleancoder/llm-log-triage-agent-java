@@ -339,3 +339,57 @@ How it was tested:
    didn't see it, and THE GROUND TRUTH WAS MODIFIED (restored
    with git restore). Any eval before the restore would have
    scored
+
+### 37. MCP: a log-search server, connected to Claude Code
+
+What I built:
+- mcp_server/log_triage_mcp.py: a Python MCP server (stdio)
+  with 2 tools: search_logs (read-only) and restart_service
+  (fake, "dangerous", for permission testing).
+- Python venv in the repo root (.venv, git-ignored), pip install mcp.
+- Registered at project scope:
+  claude mcp add --scope project log-triage -- .venv/bin/python mcp_server/log_triage_mcp.py
+  → writes .mcp.json (committed; shared with anyone who clones).
+- Permissions in .claude/settings.json:
+  allow mcp__log-triage__search_logs, deny mcp__log-triage__restart_service.
+  MCP tool names are mcp__<server>__<tool>.
+- Audit log to stderr + mcp_server/audit.log (git-ignored).
+
+Findings:
+1. SDK drift: mcp 2.x renamed FastMCP → MCPServer
+   (mcp.server.mcpserver); run(transport="stdio").
+   Caught by running the server alone before wiring it into Claude Code.
+2. Standalone run: the server waits silently on stdin. The Ctrl+C
+   traceback (KeyboardInterrupt) is normal, not an error.
+3. /mcp: connected, Capabilities: tools, 2 tools. The docstrings are
+   the tool descriptions the model reads.
+4. A first answer had NO tool call: "same answer as before", reused
+   from the conversation. Use /clear, and name the tool, because Claude
+   Code's built-in Grep competes with MCP tools (overlapping tools
+   compete; descriptions decide).
+5. allow worked: "log-triage - search_logs (MCP)" ran with no prompt.
+6. deny HIDES the tool: /mcp showed 2 tools, the model said only
+   search_logs exists. Denied tools aren't offered to the model at
+   all. The model then offered to "add" restart_service, which already
+   existed: correct reasoning from a filtered view, wrong action.
+7. Counting: the model miscounted twice (61/60 and "exactly 60").
+   The server audit showed total=57 returned=57. Once the 57 was right
+   because Claude Code saved the large result to a file and the model
+   ran jq + grep on it (code computed it).
+   → The model reasons; code computes.
+8. Observability: the first audit line logged only regex/file, so I
+   couldn't tell whether 57 came from the tool or from memory. Fixed:
+   audit all inputs + total/returned. The improved audit is what
+   proved the model miscounted.
+
+Fixes / next:
+- search_logs returns "[N matches, showing M]" so the model reads the
+  count instead of computing it (or add count_matches).
+- Anchor timestamps in regexes (14:02.* matched 14:14:02).
+- Still to do: stdout test (print() without file=sys.stderr corrupts
+  the stdio JSON-RPC channel); retest counting with the header.
+
+Recurring theme (hooks + MCP): a model's account of what happened is
+not evidence. Check the system's own record: /mcp, tool-call lines,
+audit logs, grep against the data.
+

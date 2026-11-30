@@ -6,3 +6,5 @@ target/
 /logs/
 .DS_Store
 .claude/settings.local.json
+.venv/
+audit.log
